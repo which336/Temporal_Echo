@@ -605,6 +605,10 @@ func get_stage_name(stage_idx: int) -> String:
 	if not has_stages() or stage_idx < 0 or stage_idx >= _stage_data.size(): return ""
 	return str(_stage_data[stage_idx].get("name", "阶段 " + str(stage_idx + 1)))
 
+func get_stage_hint(stage_idx: int) -> String:
+	if not has_stages() or stage_idx < 0 or stage_idx >= _stage_data.size(): return ""
+	return str(_stage_data[stage_idx].get("hint", ""))
+
 func get_stage_ghost_spawn(stage_idx: int) -> Vector3:
 	if not has_stages() or stage_idx < 0 or stage_idx >= _stage_data.size():
 		return Vector3.ZERO

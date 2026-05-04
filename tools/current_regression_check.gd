@@ -94,9 +94,19 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 			level_2_stage_3_block.position = builder.call("cell_to_world", Vector2i(32, 48))
 			builder.call("set_plate_check_positions", [])
 			_expect(not bool(builder.call("is_stage_ready", 2, {})), "level 2 stage 3 pressure plate should close after block leaves")
+		builder.call("activate_stage", 3)
+		var level_2_stage_4_button = button_map.get(Vector2i(36, 21))
+		_expect(level_2_stage_4_button != null, "level 2 stage 4 button missing")
+		if level_2_stage_4_button != null:
+			_expect(bool(builder.call("interact_with_button", level_2_stage_4_button)), "level 2 stage 4 button should respond to interact")
+			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(28, 11))])
+			_expect(bool(builder.call("is_stage_ready", 3, {})), "level 2 stage 4 should open after button and body pressure plate without hidden skill requirement")
+			builder.call("set_plate_check_positions", [])
+			_expect(not bool(builder.call("is_stage_ready", 3, {})), "level 2 stage 4 should close when pressure plate is clear")
 	if idx == 2:
 		_expect(builder.call("has_stages"), "level 3 must use staged rewind tutorial gates")
 		_expect(str(builder.call("get_stage_name", 2)) != "", "level 3 third stage name missing")
+		_expect(str(builder.call("get_stage_hint", 1)) != "", "level 3 rewind stage should expose a HUD hint")
 		builder.call("activate_stage", 1)
 		var level_3_doors: Dictionary = builder.get("doors_by_cell")
 		var level_3_branch_lock = level_3_doors.get(Vector2i(25, 35))
@@ -131,6 +141,8 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 	if idx == 3:
 		_expect(builder.call("has_stages"), "level 4 must use staged combined ability gates")
 		_expect(str(builder.call("get_stage_name", 3)) != "", "level 4 fourth stage name missing")
+		_expect(str(builder.call("get_stage_hint", 0)) != "", "level 4 freeze stage should expose a HUD hint")
+		_expect(str(builder.call("get_stage_hint", 3)) != "", "level 4 final stage should expose a HUD hint")
 		var level_4_buttons: Dictionary = builder.get("buttons_by_cell")
 		var level_4_plates: Dictionary = builder.get("plates_by_cell")
 		var level_4_doors: Dictionary = builder.get("doors_by_cell")

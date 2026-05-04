@@ -123,7 +123,7 @@ static func _l2() -> Dictionary:
 			"lock_doors": gate_3,
 			"plates": [[28, 11]],
 			"buttons": [[36, 21]],
-			"required_skills": ["any_time"],
+			"hint": "先按红色按钮，再用本体、克隆或箱子压住黄色压力板。",
 			"ghost_spawn": [37, 11],
 		},
 	]
@@ -192,6 +192,7 @@ static func _l3() -> Dictionary:
 			"lock_doors": gate_1,
 			"buttons": [[32, 35]],
 			"plates": [[12, 45]],
+			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
 			"initial_open_doors": branch_lock,
 			"button_close_doors": [
 				{
@@ -209,6 +210,7 @@ static func _l3() -> Dictionary:
 			"exit_doors": final_gate,
 			"lock_doors": gate_2,
 			"plates": [[31, 54]],
+			"hint": "用 Q 生成克隆压住黄色压力板，再穿过出口前机关门。",
 			"required_skills": ["clone"],
 			"ghost_spawn": [32, 63],
 		},
@@ -280,6 +282,7 @@ static func _l4() -> Dictionary:
 			"bounds": [[6, 3, 22, 25]],
 			"exit_doors": gate_1,
 			"buttons": [[9, 19]],
+			"hint": "按 F 启动红色按钮，并在本阶段按 Shift 冻结一次。",
 			"required_skills": ["freeze"],
 			"ghost_spawn": [18, 18],
 		},
@@ -289,6 +292,7 @@ static func _l4() -> Dictionary:
 			"exit_doors": gate_2,
 			"lock_doors": gate_1,
 			"plates": [[20, 40]],
+			"hint": "用 Q 生成克隆压住黄色压力板。",
 			"required_skills": ["clone"],
 			"ghost_spawn": [8, 41],
 		},
@@ -299,6 +303,7 @@ static func _l4() -> Dictionary:
 			"lock_doors": gate_2,
 			"buttons": [[41, 31]],
 			"plates": [[33, 43]],
+			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
 			"initial_open_doors": stage_3_branch_lock,
 			"button_close_doors": [
 				{
@@ -317,6 +322,7 @@ static func _l4() -> Dictionary:
 			"lock_doors": gate_3,
 			"buttons": [[28, 74]],
 			"plates": [[40, 58]],
+			"hint": "启动红色按钮，让克隆压住黄板，并在本阶段按 Shift 冻结一次。",
 			"required_skills": ["clone", "freeze"],
 			"ghost_spawn": [28, 58],
 		},

@@ -712,6 +712,10 @@ func _update_stage_objective() -> void:
 	var lb = get_level_builder()
 	if lb and lb.has_method("has_stages") and lb.call("has_stages") and lb.has_method("get_stage_name"):
 		text = str(lb.call("get_stage_name", _active_stage)) + " / " + _current_objective
+		if lb.has_method("get_stage_hint"):
+			var stage_hint := str(lb.call("get_stage_hint", _active_stage))
+			if not stage_hint.is_empty():
+				text = str(lb.call("get_stage_name", _active_stage)) + " / " + stage_hint
 		if _stage_ready_announced:
 			text += " / 阶段门已开启"
 	if is_instance_valid(_objective_label):
