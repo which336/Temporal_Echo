@@ -183,6 +183,8 @@ static func _l3() -> Dictionary:
 			"bounds": [[5, 3, 19, 25]],
 			"exit_doors": gate_1,
 			"buttons": [[16, 7]],
+			"hint": "绕墙断开鬼魂视线，按 F 启动红色按钮，并在本阶段按 Shift 冻结一次。",
+			"required_skills": ["freeze"],
 			"ghost_spawn": [16, 18],
 		},
 		{
@@ -193,6 +195,7 @@ static func _l3() -> Dictionary:
 			"buttons": [[32, 35]],
 			"plates": [[12, 45]],
 			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
+			"rewind_fallback": [12, 35],
 			"initial_open_doors": branch_lock,
 			"button_close_doors": [
 				{
@@ -304,6 +307,7 @@ static func _l4() -> Dictionary:
 			"buttons": [[41, 31]],
 			"plates": [[33, 43]],
 			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
+			"rewind_fallback": [36, 43],
 			"initial_open_doors": stage_3_branch_lock,
 			"button_close_doors": [
 				{

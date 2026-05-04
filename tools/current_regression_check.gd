@@ -106,14 +106,21 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 	if idx == 2:
 		_expect(builder.call("has_stages"), "level 3 must use staged rewind tutorial gates")
 		_expect(str(builder.call("get_stage_name", 2)) != "", "level 3 third stage name missing")
+		_expect(str(builder.call("get_stage_hint", 0)) != "", "level 3 stage 1 should expose a HUD hint")
 		_expect(str(builder.call("get_stage_hint", 1)) != "", "level 3 rewind stage should expose a HUD hint")
+		var level_3_buttons: Dictionary = builder.get("buttons_by_cell")
+		var level_3_stage_1_button = level_3_buttons.get(Vector2i(16, 7))
+		_expect(level_3_stage_1_button != null, "level 3 stage 1 button missing")
+		if level_3_stage_1_button != null:
+			_expect(bool(builder.call("interact_with_button", level_3_stage_1_button)), "level 3 stage 1 button should respond to interact")
+			_expect(not bool(builder.call("is_stage_ready", 0, {})), "level 3 stage 1 should still require freeze")
+			_expect(bool(builder.call("is_stage_ready", 0, {"freeze": true})), "level 3 stage 1 should open after button and freeze")
 		builder.call("activate_stage", 1)
 		var level_3_doors: Dictionary = builder.get("doors_by_cell")
 		var level_3_branch_lock = level_3_doors.get(Vector2i(25, 35))
 		_expect(level_3_branch_lock != null, "level 3 stage 2 branch lock door missing")
 		if level_3_branch_lock != null:
 			_expect(bool(level_3_branch_lock.get_meta("open")), "level 3 stage 2 branch lock should start open")
-		var level_3_buttons: Dictionary = builder.get("buttons_by_cell")
 		var level_3_stage_2_button = level_3_buttons.get(Vector2i(32, 35))
 		_expect(level_3_stage_2_button != null, "level 3 stage 2 button missing")
 		var level_3_plates: Dictionary = builder.get("plates_by_cell")
@@ -124,6 +131,8 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 			_expect(bool(builder.call("interact_with_button", level_3_stage_2_button)), "level 3 stage 2 button should respond to E")
 			if level_3_branch_lock != null:
 				_expect(not bool(level_3_branch_lock.get_meta("open")), "level 3 stage 2 branch lock should close after button")
+			var sanitized_rewind: Vector3 = builder.call("sanitize_rewind_target", builder.call("cell_to_world", Vector2i(32, 35)), builder.call("cell_to_world", Vector2i(25, 35)))
+			_expect(builder.call("world_to_cell", sanitized_rewind) == Vector2i(12, 35), "level 3 stage 2 blocked rewind should fall back to the main route")
 			_expect(not bool(builder.call("is_stage_ready", 1, {"rewind": true})), "level 3 stage 2 should still require pressure plate")
 			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(12, 45))])
 			_expect(not bool(builder.call("is_stage_ready", 1, {})), "level 3 stage 2 should still require rewind after button and plate")
@@ -176,6 +185,8 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 			_expect(bool(builder.call("interact_with_button", level_4_stage_3_button)), "level 4 stage 3 button should respond to interact")
 			if level_4_branch_lock != null:
 				_expect(not bool(level_4_branch_lock.get_meta("open")), "level 4 stage 3 branch lock should close after button")
+			var level_4_sanitized_rewind: Vector3 = builder.call("sanitize_rewind_target", builder.call("cell_to_world", Vector2i(41, 31)), builder.call("cell_to_world", Vector2i(30, 31)))
+			_expect(builder.call("world_to_cell", level_4_sanitized_rewind) == Vector2i(36, 43), "level 4 stage 3 blocked rewind should fall back to the main route")
 			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(33, 43))])
 			_expect(not bool(builder.call("is_stage_ready", 2, {})), "level 4 stage 3 should still require rewind")
 			_expect(bool(builder.call("is_stage_ready", 2, {"rewind": true})), "level 4 stage 3 should open after button, plate, and rewind")

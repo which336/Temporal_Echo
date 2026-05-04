@@ -646,11 +646,22 @@ func sanitize_rewind_target(current_pos: Vector3, target_pos: Vector3) -> Vector
 	if not has_stages(): return target_pos
 	var target_stage = get_stage_for_position(target_pos)
 	if target_stage != _active_stage:
-		return current_pos
+		return _get_stage_rewind_fallback_or_current(current_pos)
 	var target_cell = world_to_cell(target_pos)
 	if not _is_walkable_cell(target_cell):
-		return current_pos
+		return _get_stage_rewind_fallback_or_current(current_pos)
 	return target_pos
+
+func _get_stage_rewind_fallback_or_current(current_pos: Vector3) -> Vector3:
+	if not has_stages() or _active_stage < 0 or _active_stage >= _stage_data.size():
+		return current_pos
+	var stage: Dictionary = _stage_data[_active_stage]
+	if not stage.has("rewind_fallback"):
+		return current_pos
+	var fallback_cell := _to_cell(stage["rewind_fallback"])
+	if _is_walkable_cell(fallback_cell) and _stage_contains_cell(stage, fallback_cell):
+		return cell_to_world(fallback_cell)
+	return current_pos
 
 func world_to_cell(pos: Vector3) -> Vector2i:
 	var row = int(floor((pos.z + _grid_hh) / TILE_SIZE))
