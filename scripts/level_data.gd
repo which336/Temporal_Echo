@@ -195,7 +195,6 @@ static func _l3() -> Dictionary:
 			"buttons": [[32, 35]],
 			"plates": [[12, 45]],
 			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
-			"rewind_fallback": [12, 35],
 			"initial_open_doors": branch_lock,
 			"button_close_doors": [
 				{
@@ -307,7 +306,6 @@ static func _l4() -> Dictionary:
 			"buttons": [[41, 31]],
 			"plates": [[33, 43]],
 			"hint": "按下支路按钮后，按 Tab 回溯撤回主路，并压住黄色压力板。",
-			"rewind_fallback": [36, 43],
 			"initial_open_doors": stage_3_branch_lock,
 			"button_close_doors": [
 				{

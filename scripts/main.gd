@@ -1041,11 +1041,7 @@ func _process(delta: float) -> void:
 
 func _do_rewind() -> void:
 	# Find position from REWIND_TIME seconds ago
-	var target_pos = player.position
-	for h in _rewind_history:
-		if game_time - h.time <= REWIND_TIME + 0.1:
-			target_pos = h.pos
-			break
+	var target_pos = _get_current_rewind_target()
 	var raw_target = target_pos
 	var lb = get_level_builder()
 	if lb and lb.has_method("sanitize_rewind_target"):
@@ -1064,6 +1060,14 @@ func _do_rewind() -> void:
 	# Flash effect
 	fx.call("spawn_clone_effect", target_pos + Vector3.UP * 1.0)
 
+func _get_current_rewind_target() -> Vector3:
+	var target_pos = player.position
+	for h in _rewind_history:
+		if game_time - h.time <= REWIND_TIME + 0.1:
+			target_pos = h.pos
+			break
+	return target_pos
+
 func _record_rewind_history() -> void:
 	if _freeze_active and _freeze_rewind_anchor_active:
 		_rewind_history = [{"pos": _freeze_rewind_anchor_pos, "time": game_time}]
@@ -1078,11 +1082,7 @@ func _update_rewind_marker() -> void:
 	if not can_use or _rewind_history.is_empty():
 		_rewind_marker.visible = false
 		return
-	var target_pos = player.position
-	for h in _rewind_history:
-		if game_time - h.time <= REWIND_TIME + 0.1:
-			target_pos = h.pos
-			break
+	var target_pos = _get_current_rewind_target()
 	_rewind_marker.global_position = Vector3(target_pos.x, 0.02, target_pos.z)
 	_rewind_marker.visible = true
 
@@ -1090,7 +1090,7 @@ func _start_freeze() -> void:
 	_freeze_active = true
 	_freeze_timer = FREEZE_DURATION
 	_freeze_rewind_anchor_active = true
-	_freeze_rewind_anchor_pos = player.position
+	_freeze_rewind_anchor_pos = _get_current_rewind_target()
 	_rewind_history = [{"pos": _freeze_rewind_anchor_pos, "time": game_time}]
 	_mark_stage_skill("freeze")
 	if is_instance_valid(audio) and audio.has_method("play_time_slow"):

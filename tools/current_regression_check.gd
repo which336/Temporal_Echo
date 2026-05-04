@@ -2,16 +2,20 @@ extends SceneTree
 
 const LEVEL_DATA_PATH = "res://scripts/level_data.gd"
 const LEVEL_BUILDER_PATH = "res://scripts/level.gd"
+const MAIN_PATH = "res://scripts/main.gd"
 
 var _failed := false
 
 func _init() -> void:
 	var level_data = load(LEVEL_DATA_PATH)
 	var builder_script = load(LEVEL_BUILDER_PATH)
-	if level_data == null or builder_script == null:
+	var main_script = load(MAIN_PATH)
+	if level_data == null or builder_script == null or main_script == null:
 		_fail("Core scripts failed to load.")
 		quit(1)
 		return
+
+	_check_freeze_rewind_anchor(main_script)
 
 	for idx in range(4):
 		_check_level(idx, level_data, builder_script)
@@ -21,6 +25,28 @@ func _init() -> void:
 	else:
 		print("current_regression_check: ok")
 		quit(0)
+
+func _check_freeze_rewind_anchor(main_script: Script) -> void:
+	var game := Node.new()
+	game.set_script(main_script)
+	get_root().add_child(game)
+	var test_player := CharacterBody3D.new()
+	game.add_child(test_player)
+	test_player.position = Vector3(99, 1.6, 99)
+	game.set("player", test_player)
+	var test_level_node := Node.new()
+	game.add_child(test_level_node)
+	game.set("level_node", test_level_node)
+	game.set("game_time", 10.0)
+	var planned_rewind := Vector3(3, 1.6, 4)
+	game.set("_rewind_history", [
+		{"pos": Vector3(-10, 1.6, -10), "time": 6.0},
+		{"pos": planned_rewind, "time": 7.2},
+		{"pos": Vector3(8, 1.6, 8), "time": 9.6},
+	])
+	game.call("_start_freeze")
+	_expect(game.get("_freeze_rewind_anchor_pos") == planned_rewind, "freeze should lock the existing rewind target, not the current player position")
+	game.queue_free()
 
 func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 	var data: Dictionary = level_data.get_level(idx)
@@ -131,8 +157,9 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 			_expect(bool(builder.call("interact_with_button", level_3_stage_2_button)), "level 3 stage 2 button should respond to E")
 			if level_3_branch_lock != null:
 				_expect(not bool(level_3_branch_lock.get_meta("open")), "level 3 stage 2 branch lock should close after button")
+			var level_3_rewind_current: Vector3 = builder.call("cell_to_world", Vector2i(32, 35))
 			var sanitized_rewind: Vector3 = builder.call("sanitize_rewind_target", builder.call("cell_to_world", Vector2i(32, 35)), builder.call("cell_to_world", Vector2i(25, 35)))
-			_expect(builder.call("world_to_cell", sanitized_rewind) == Vector2i(12, 35), "level 3 stage 2 blocked rewind should fall back to the main route")
+			_expect(sanitized_rewind == level_3_rewind_current, "level 3 stage 2 blocked rewind target should stay at current position")
 			_expect(not bool(builder.call("is_stage_ready", 1, {"rewind": true})), "level 3 stage 2 should still require pressure plate")
 			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(12, 45))])
 			_expect(not bool(builder.call("is_stage_ready", 1, {})), "level 3 stage 2 should still require rewind after button and plate")
@@ -185,8 +212,9 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 			_expect(bool(builder.call("interact_with_button", level_4_stage_3_button)), "level 4 stage 3 button should respond to interact")
 			if level_4_branch_lock != null:
 				_expect(not bool(level_4_branch_lock.get_meta("open")), "level 4 stage 3 branch lock should close after button")
+			var level_4_rewind_current: Vector3 = builder.call("cell_to_world", Vector2i(41, 31))
 			var level_4_sanitized_rewind: Vector3 = builder.call("sanitize_rewind_target", builder.call("cell_to_world", Vector2i(41, 31)), builder.call("cell_to_world", Vector2i(30, 31)))
-			_expect(builder.call("world_to_cell", level_4_sanitized_rewind) == Vector2i(36, 43), "level 4 stage 3 blocked rewind should fall back to the main route")
+			_expect(level_4_sanitized_rewind == level_4_rewind_current, "level 4 stage 3 blocked rewind target should stay at current position")
 			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(33, 43))])
 			_expect(not bool(builder.call("is_stage_ready", 2, {})), "level 4 stage 3 should still require rewind")
 			_expect(bool(builder.call("is_stage_ready", 2, {"rewind": true})), "level 4 stage 3 should open after button, plate, and rewind")
