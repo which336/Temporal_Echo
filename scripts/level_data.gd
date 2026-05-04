@@ -17,6 +17,7 @@ static func get_level(idx: int) -> Dictionary:
 		0: return _l1()
 		1: return _l2()
 		2: return _l3()
+		3: return _l4()
 		_: return _l1()
 
 static func _l1() -> Dictionary:
@@ -216,6 +217,114 @@ static func _l3() -> Dictionary:
 	return {
 		"name": "第三关：回溯断视野",
 		"objective": "按下诱导支路机关后用回溯撤回安全路线，最后用克隆压板打开出口。",
+		"width": w, "height": h,
+		"tiles": t, "links": links,
+		"stages": stages,
+	}
+
+static func _l4() -> Dictionary:
+	var h = 50
+	var w = 82
+	var t = _maze_grid(h, w)
+	var links = []
+
+	# Stage 1: a short freeze gate. The player must trigger a button while the ghost
+	# pressure is close enough that using freeze is the intended safe timing window.
+	_carve_room(t, 7, 4, 21, 22)
+	_carve_corridor(t, Vector2i(14, 22), Vector2i(14, 28), 3)
+	_add_h_wall(t, 12, 6, 21, [9, 18])
+	_add_v_wall(t, 16, 9, 20, [14])
+	_place(t, 14, 6, SPAWN)
+	_place(t, 18, 18, ENEMY)
+	_place(t, 9, 19, BUTTON)
+	var gate_1 = _gate_v(t, 14, 25)
+
+	# Stage 2: clone recall. The plate is visible early, but the gate still requires
+	# the clone skill flag so the player cannot solve it by pushing a block only.
+	_carve_room(t, 5, 28, 25, 44)
+	_carve_corridor(t, Vector2i(14, 28), Vector2i(14, 32), 3)
+	_carve_corridor(t, Vector2i(25, 36), Vector2i(31, 36), 3)
+	_add_h_wall(t, 13, 30, 43, [34, 40])
+	_add_v_wall(t, 37, 8, 24, [18, 23])
+	_place(t, 20, 40, PLATE)
+	_place(t, 20, 36, BLOCK)
+	var gate_2 = _gate_h(t, 28, 36)
+
+	# Stage 3: a lure branch that closes behind the button. The pressure plate keeps
+	# the exit decision readable, while the rewind flag confirms the intended lesson.
+	_carve_room(t, 31, 25, 44, 47)
+	_carve_corridor(t, Vector2i(31, 36), Vector2i(36, 36), 3)
+	_carve_corridor(t, Vector2i(36, 47), Vector2i(36, 54), 3)
+	_add_h_wall(t, 36, 27, 46, [31, 43])
+	_add_v_wall(t, 34, 32, 43, [38])
+	_place(t, 41, 31, BUTTON)
+	_place(t, 33, 43, PLATE)
+	_place(t, 33, 41, BLOCK)
+	var stage_3_branch_lock = _gate_h(t, 30, 31)
+	var gate_3 = _gate_v(t, 36, 50)
+
+	# Stage 4: final combined chamber. It checks that the player can deliberately
+	# combine a held plate, a button, clone, and freeze before the exit opens.
+	_carve_room(t, 24, 54, 45, 78)
+	_carve_corridor(t, Vector2i(36, 54), Vector2i(36, 58), 3)
+	_add_h_wall(t, 32, 56, 77, [61, 72])
+	_add_v_wall(t, 66, 26, 44, [29, 38])
+	_place(t, 40, 58, PLATE)
+	_place(t, 28, 74, BUTTON)
+	_place(t, 35, 76, EXIT)
+	var final_gate = _gate_v(t, 35, 70)
+
+	var stages = [
+		{
+			"name": "Stage 1: Freeze Switch",
+			"bounds": [[6, 3, 22, 25]],
+			"exit_doors": gate_1,
+			"buttons": [[9, 19]],
+			"required_skills": ["freeze"],
+			"ghost_spawn": [18, 18],
+		},
+		{
+			"name": "Stage 2: Clone Plate",
+			"bounds": [[4, 24, 29, 44]],
+			"exit_doors": gate_2,
+			"lock_doors": gate_1,
+			"plates": [[20, 40]],
+			"required_skills": ["clone"],
+			"ghost_spawn": [8, 41],
+		},
+		{
+			"name": "Stage 3: Rewind Lure",
+			"bounds": [[29, 24, 45, 50]],
+			"exit_doors": gate_3,
+			"lock_doors": gate_2,
+			"buttons": [[41, 31]],
+			"plates": [[33, 43]],
+			"initial_open_doors": stage_3_branch_lock,
+			"button_close_doors": [
+				{
+					"button": [41, 31],
+					"doors": stage_3_branch_lock,
+					"message": "Lure branch locked. Rewind back to the main route.",
+				}
+			],
+			"required_skills": ["rewind"],
+			"ghost_spawn": [40, 43],
+		},
+		{
+			"name": "Stage 4: Echo Reactor",
+			"bounds": [[23, 50, 46, 79]],
+			"exit_doors": final_gate,
+			"lock_doors": gate_3,
+			"buttons": [[28, 74]],
+			"plates": [[40, 58]],
+			"required_skills": ["clone", "freeze"],
+			"ghost_spawn": [28, 58],
+		},
+	]
+
+	return {
+		"name": "Level 4: Echo Reactor",
+		"objective": "Combine freeze timing, clone plate control, and rewind escape to open the reactor exit.",
 		"width": w, "height": h,
 		"tiles": t, "links": links,
 		"stages": stages,

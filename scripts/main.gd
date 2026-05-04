@@ -33,7 +33,7 @@ var _clones_used_this_level = 0
 const MAX_CLONES = 3
 const CLONE_CHARGE_TIME = 3.0
 const CLONE_LIFETIME = 10.0
-const LEVEL_COUNT = 3
+const LEVEL_COUNT = 4
 const DEV_SKIP_ENABLED = true # Temporary developer shortcut. Remove before final release.
 
 # Rewind (Tab) - teleport 3 seconds back

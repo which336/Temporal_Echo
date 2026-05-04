@@ -13,7 +13,7 @@ func _init() -> void:
 		quit(1)
 		return
 
-	for idx in range(3):
+	for idx in range(4):
 		_check_level(idx, level_data, builder_script)
 
 	if _failed:
@@ -128,6 +128,60 @@ func _check_level(idx: int, level_data: Object, builder_script: Script) -> void:
 		builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(31, 54))])
 		_expect(not bool(builder.call("is_stage_ready", 2, {})), "level 3 final gate should still require clone skill")
 		_expect(bool(builder.call("is_stage_ready", 2, {"clone": true})), "level 3 final gate should open after clone holds plate")
+	if idx == 3:
+		_expect(builder.call("has_stages"), "level 4 must use staged combined ability gates")
+		_expect(str(builder.call("get_stage_name", 3)) != "", "level 4 fourth stage name missing")
+		var level_4_buttons: Dictionary = builder.get("buttons_by_cell")
+		var level_4_plates: Dictionary = builder.get("plates_by_cell")
+		var level_4_doors: Dictionary = builder.get("doors_by_cell")
+
+		var level_4_stage_1_button = level_4_buttons.get(Vector2i(9, 19))
+		_expect(level_4_stage_1_button != null, "level 4 stage 1 button missing")
+		if level_4_stage_1_button != null:
+			_expect(bool(builder.call("interact_with_button", level_4_stage_1_button)), "level 4 stage 1 button should respond to interact")
+			_expect(not bool(builder.call("is_stage_ready", 0, {})), "level 4 stage 1 should still require freeze")
+			_expect(bool(builder.call("is_stage_ready", 0, {"freeze": true})), "level 4 stage 1 should open after button and freeze")
+
+		builder.call("activate_stage", 1)
+		var level_4_stage_2_plate = level_4_plates.get(Vector2i(20, 40))
+		_expect(level_4_stage_2_plate != null, "level 4 stage 2 pressure plate missing")
+		builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(20, 40))])
+		_expect(not bool(builder.call("is_stage_ready", 1, {})), "level 4 stage 2 should still require clone")
+		_expect(bool(builder.call("is_stage_ready", 1, {"clone": true})), "level 4 stage 2 should open after plate and clone")
+		builder.call("set_plate_check_positions", [])
+		_expect(not bool(builder.call("is_stage_ready", 1, {"clone": true})), "level 4 stage 2 gate should close when plate is clear")
+
+		builder.call("activate_stage", 2)
+		var level_4_branch_lock = level_4_doors.get(Vector2i(30, 31))
+		_expect(level_4_branch_lock != null, "level 4 stage 3 branch lock door missing")
+		if level_4_branch_lock != null:
+			_expect(bool(level_4_branch_lock.get_meta("open")), "level 4 stage 3 branch lock should start open")
+		var level_4_stage_3_button = level_4_buttons.get(Vector2i(41, 31))
+		var level_4_stage_3_plate = level_4_plates.get(Vector2i(33, 43))
+		_expect(level_4_stage_3_button != null, "level 4 stage 3 button missing")
+		_expect(level_4_stage_3_plate != null, "level 4 stage 3 pressure plate missing")
+		if level_4_stage_3_button != null:
+			_expect(bool(builder.call("interact_with_button", level_4_stage_3_button)), "level 4 stage 3 button should respond to interact")
+			if level_4_branch_lock != null:
+				_expect(not bool(level_4_branch_lock.get_meta("open")), "level 4 stage 3 branch lock should close after button")
+			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(33, 43))])
+			_expect(not bool(builder.call("is_stage_ready", 2, {})), "level 4 stage 3 should still require rewind")
+			_expect(bool(builder.call("is_stage_ready", 2, {"rewind": true})), "level 4 stage 3 should open after button, plate, and rewind")
+
+		builder.call("activate_stage", 3)
+		var level_4_stage_4_button = level_4_buttons.get(Vector2i(28, 74))
+		var level_4_stage_4_plate = level_4_plates.get(Vector2i(40, 58))
+		_expect(level_4_stage_4_button != null, "level 4 final button missing")
+		_expect(level_4_stage_4_plate != null, "level 4 final pressure plate missing")
+		if level_4_stage_4_button != null:
+			_expect(bool(builder.call("interact_with_button", level_4_stage_4_button)), "level 4 final button should respond to interact")
+			builder.call("set_plate_check_positions", [builder.call("cell_to_world", Vector2i(40, 58))])
+			_expect(not bool(builder.call("is_stage_ready", 3, {"clone": true})), "level 4 final gate should still require freeze")
+			_expect(not bool(builder.call("is_stage_ready", 3, {"freeze": true})), "level 4 final gate should still require clone")
+			_expect(bool(builder.call("is_stage_ready", 3, {"clone": true, "freeze": true})), "level 4 final gate should open after button, plate, clone, and freeze")
+			builder.call("update_stage_doors", 3, {"clone": true, "freeze": true})
+			var final_path: Array = builder.call("get_path_world", builder.call("cell_to_world", Vector2i(36, 54)), builder.get("exit_point"))
+			_expect(not final_path.is_empty(), "level 4 exit should be reachable after final gate opens")
 
 	var enemy_state := str(builder.call("get_enemy_state_name"))
 	_expect(enemy_state == "" or enemy_state in ["巡逻", "追击", "搜索", "冻结"], "level %d enemy state invalid: %s" % [idx, enemy_state])
