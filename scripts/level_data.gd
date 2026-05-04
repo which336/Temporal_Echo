@@ -169,11 +169,10 @@ static func _l3() -> Dictionary:
 	_carve_corridor(t, Vector2i(12, 50), Vector2i(12, 58), 3)
 	_carve_corridor(t, Vector2i(12, 58), Vector2i(22, 58), 3)
 	_carve_room(t, 22, 52, 36, 68)
-	_add_h_wall(t, 29, 54, 67, [57, 64])
-	_add_v_wall(t, 61, 23, 35, [27, 33])
-	var final_gate = []
-	final_gate.append_array(_gate_v(t, 27, 61, 0))
-	final_gate.append_array(_gate_v(t, 33, 61, 0))
+	_add_h_wall(t, 29, 54, 60, [57])
+	_add_h_wall(t, 32, 62, 67, [65])
+	_add_v_wall(t, 61, 22, 36, [])
+	var final_gate = _gate_v(t, 31, 61)
 	_place(t, 31, 54, PLATE)
 	_place(t, 34, 66, EXIT)
 
@@ -232,34 +231,33 @@ static func _l4() -> Dictionary:
 	var t = _maze_grid(h, w)
 	var links = []
 
-	# Stage 1: a short freeze gate. The player must trigger a button while the ghost
-	# pressure is close enough that using freeze is the intended safe timing window.
+	# Stage 1: a short freeze gate with a single readable east chokepoint.
 	_carve_room(t, 7, 4, 21, 22)
 	_carve_corridor(t, Vector2i(14, 22), Vector2i(14, 28), 3)
-	_add_h_wall(t, 12, 6, 21, [9, 18])
+	_add_h_wall(t, 12, 6, 21, [9])
 	_add_v_wall(t, 16, 9, 20, [14])
 	_place(t, 14, 6, SPAWN)
 	_place(t, 18, 18, ENEMY)
 	_place(t, 9, 19, BUTTON)
 	var gate_1 = _gate_v(t, 14, 25)
 
-	# Stage 2: clone recall. The plate is visible early, but the gate still requires
-	# the clone skill flag so the player cannot solve it by pushing a block only.
+	# Stage 2: clone recall. The plate is west of the exit door, which sits in a
+	# narrow vertical hall so the stage cannot be bypassed.
 	_carve_room(t, 5, 28, 25, 44)
 	_carve_corridor(t, Vector2i(14, 28), Vector2i(14, 32), 3)
 	_carve_corridor(t, Vector2i(25, 36), Vector2i(31, 36), 3)
-	_add_h_wall(t, 13, 30, 43, [34, 40])
-	_add_v_wall(t, 37, 8, 24, [18, 23])
+	_add_h_wall(t, 13, 30, 43, [34])
+	_add_v_wall(t, 37, 8, 24, [20])
 	_place(t, 20, 40, PLATE)
 	_place(t, 20, 36, BLOCK)
 	var gate_2 = _gate_h(t, 28, 36)
 
-	# Stage 3: a lure branch that closes behind the button. The pressure plate keeps
-	# the exit decision readable, while the rewind flag confirms the intended lesson.
+	# Stage 3: a rewind lure branch. The east exit is only reachable through the
+	# controlled corridor after the branch button, plate, and rewind condition resolve.
 	_carve_room(t, 31, 25, 44, 47)
 	_carve_corridor(t, Vector2i(31, 36), Vector2i(36, 36), 3)
 	_carve_corridor(t, Vector2i(36, 47), Vector2i(36, 54), 3)
-	_add_h_wall(t, 36, 27, 46, [31, 43])
+	_add_h_wall(t, 36, 27, 46, [31])
 	_add_v_wall(t, 34, 32, 43, [38])
 	_place(t, 41, 31, BUTTON)
 	_place(t, 33, 43, PLATE)
@@ -267,14 +265,15 @@ static func _l4() -> Dictionary:
 	var stage_3_branch_lock = _gate_h(t, 30, 31)
 	var gate_3 = _gate_v(t, 36, 50)
 
-	# Stage 4: final combined chamber. It checks that the player can deliberately
-	# combine a held plate, a button, clone, and freeze before the exit opens.
+	# Stage 4: final combined chamber. A full-height lock line splits the room, so
+	# the exit cannot be reached without the final combined door opening.
 	_carve_room(t, 24, 54, 45, 78)
 	_carve_corridor(t, Vector2i(36, 54), Vector2i(36, 58), 3)
-	_add_h_wall(t, 32, 56, 77, [61, 72])
+	_add_h_wall(t, 32, 56, 69, [61])
 	_add_v_wall(t, 66, 26, 44, [29, 38])
+	_add_v_wall(t, 70, 24, 45, [])
 	_place(t, 40, 58, PLATE)
-	_place(t, 28, 74, BUTTON)
+	_place(t, 28, 64, BUTTON)
 	_place(t, 35, 76, EXIT)
 	var final_gate = _gate_v(t, 35, 70)
 
@@ -322,7 +321,7 @@ static func _l4() -> Dictionary:
 			"bounds": [[23, 50, 46, 79]],
 			"exit_doors": final_gate,
 			"lock_doors": gate_3,
-			"buttons": [[28, 74]],
+			"buttons": [[28, 64]],
 			"plates": [[40, 58]],
 			"hint": "启动红色按钮，让克隆压住黄板，并在本阶段按 Shift 冻结一次。",
 			"required_skills": ["clone", "freeze"],
