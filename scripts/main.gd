@@ -522,7 +522,7 @@ func _add_main_menu_instructions(parent: Control) -> void:
 	_apply_ui_font(title, 20)
 	p.add_child(title)
 	var text = Label.new()
-	text.text = "WASD 移动    鼠标 调整视角    V 切换视角\nQ 生成克隆    Tab 回溯3秒    Shift 冻结时间\nF 互动/推箱    Esc 暂停    F8 开发跳关\n目标：启动机关，躲开鬼魂，穿过阶段门找到出口"
+	text.text = "WASD 移动    鼠标 调整视角    V 切换视角\nQ 生成克隆    Tab 回溯3秒    Shift 冻结时间\nF 互动/推箱    Esc 暂停    PageDown 开发跳关\n目标：启动机关，躲开鬼魂，穿过阶段门找到出口"
 	text.anchor_right = 1.0
 	text.anchor_bottom = 1.0
 	text.offset_left = 22
@@ -758,7 +758,7 @@ func _apply_camera() -> void:
 # ========== GAME LOOP ==========
 func _process(delta: float) -> void:
 	_update_stage_notice(delta)
-	var dev_skip_down: bool = Input.is_key_pressed(KEY_F8)
+	var dev_skip_down: bool = Input.is_key_pressed(KEY_PAGEDOWN)
 	var can_dev_skip: bool = state == PLAYING or state == PAUSED or state == FAILURE
 	if DEV_SKIP_ENABLED and can_dev_skip and dev_skip_down and not _dev_skip_was:
 		_dev_skip_level()
