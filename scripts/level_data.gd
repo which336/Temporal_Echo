@@ -276,7 +276,7 @@ static func _l4() -> Dictionary:
 
 	var stages = [
 		{
-			"name": "Stage 1: Freeze Switch",
+			"name": "阶段 1：冻结开关",
 			"bounds": [[6, 3, 22, 25]],
 			"exit_doors": gate_1,
 			"buttons": [[9, 19]],
@@ -284,7 +284,7 @@ static func _l4() -> Dictionary:
 			"ghost_spawn": [18, 18],
 		},
 		{
-			"name": "Stage 2: Clone Plate",
+			"name": "阶段 2：克隆压板",
 			"bounds": [[4, 24, 29, 44]],
 			"exit_doors": gate_2,
 			"lock_doors": gate_1,
@@ -293,7 +293,7 @@ static func _l4() -> Dictionary:
 			"ghost_spawn": [8, 41],
 		},
 		{
-			"name": "Stage 3: Rewind Lure",
+			"name": "阶段 3：回溯诱导支路",
 			"bounds": [[29, 24, 45, 50]],
 			"exit_doors": gate_3,
 			"lock_doors": gate_2,
@@ -304,14 +304,14 @@ static func _l4() -> Dictionary:
 				{
 					"button": [41, 31],
 					"doors": stage_3_branch_lock,
-					"message": "Lure branch locked. Rewind back to the main route.",
+					"message": "诱导支路已封锁，按 Tab 回溯撤回主路",
 				}
 			],
 			"required_skills": ["rewind"],
 			"ghost_spawn": [40, 43],
 		},
 		{
-			"name": "Stage 4: Echo Reactor",
+			"name": "阶段 4：回响反应炉",
 			"bounds": [[23, 50, 46, 79]],
 			"exit_doors": final_gate,
 			"lock_doors": gate_3,
@@ -323,8 +323,8 @@ static func _l4() -> Dictionary:
 	]
 
 	return {
-		"name": "Level 4: Echo Reactor",
-		"objective": "Combine freeze timing, clone plate control, and rewind escape to open the reactor exit.",
+		"name": "第 4 关：回响反应炉",
+		"objective": "组合冻结、克隆压板和回溯撤离，打开反应炉出口。",
 		"width": w, "height": h,
 		"tiles": t, "links": links,
 		"stages": stages,
