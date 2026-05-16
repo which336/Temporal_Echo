@@ -14,12 +14,14 @@ func update_timeline_cooldown(_p: float) -> void:
 	pass
 
 func update_clone_count(count: int) -> void:
-	if clone_count_label: clone_count_label.text = "克隆: " + str(count) + "/4"
+	if clone_count_label:
+		clone_count_label.text = "克隆: " + str(count) + "/" + str(GameConstants.MAX_CLONES)
 
 func update_record_time(record_time: float, is_recording: bool) -> void:
 	if not record_time_label: return
 	if is_recording:
-		record_time_label.text = "录制中: " + str(max(0.0, 10.0 - record_time)).left(3) + "秒"
+		var remaining_time = max(0.0, GameConstants.MAX_RECORD_TIME - record_time)
+		record_time_label.text = "录制中: " + str(remaining_time).left(3) + "秒"
 	else:
 		record_time_label.text = "录制: --"
 
