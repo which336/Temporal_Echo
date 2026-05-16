@@ -9,7 +9,6 @@ class ActionState:
 	var jump: bool = false
 	var interact: bool = false
 	var attack: bool = false
-	var time_slow: bool = false
 
 var mouse_delta = Vector2.ZERO
 var _last_mouse_pos = Vector2.ZERO
@@ -24,7 +23,6 @@ func get_action_state() -> ActionState:
 	s.jump = Input.is_action_just_pressed("jump")
 	s.interact = Input.is_action_just_pressed("interact")
 	s.attack = Input.is_action_just_pressed("attack")
-	s.time_slow = Input.is_action_pressed("time_slow")
 	return s
 
 func consume_record_toggle() -> bool:
@@ -34,6 +32,11 @@ func consume_record_toggle() -> bool:
 
 func consume_timeline_switch() -> bool:
 	if Input.is_action_just_pressed("timeline_switch"):
+		return true
+	return false
+
+func consume_rewind() -> bool:
+	if Input.is_action_just_pressed("rewind"):
 		return true
 	return false
 

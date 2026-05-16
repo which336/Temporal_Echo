@@ -12,6 +12,7 @@ var plates: Array = []
 var buttons: Array = []
 var blocks: Array = []
 var enemies: Array = []
+var portals: Array = []
 var doors_by_cell: Dictionary = {}
 var plates_by_cell: Dictionary = {}
 var buttons_by_cell: Dictionary = {}
@@ -27,6 +28,14 @@ var _locked_door_cells: Dictionary = {}
 var _wall_side_material: StandardMaterial3D
 var _wall_cap_material: StandardMaterial3D
 var _last_interaction_message = ""
+var _plate_check_targets: Array = []
+var _portal_cooldown = 0.0
+var _timeline_enabled = false
+var _current_timeline = "present"
+var _causal_links: Array = []
+var _causal_state: Dictionary = {}
+var _causal_labels: Array = []
+var _latched_stage_doors: Dictionary = {}
 
 func build_level(data: Dictionary) -> void:
 	_clear()
@@ -41,6 +50,9 @@ func build_level(data: Dictionary) -> void:
 	_grid_hw = hw
 	_grid_hh = hh
 	_stage_data = data.get("stages", [])
+	_timeline_enabled = bool(data.get("timeline_enabled", false))
+	_current_timeline = "present"
+	_causal_links = data.get("causal_links", [])
 	_add_level_floor_collision(w, h)
 
 	for row in h:
@@ -87,20 +99,33 @@ func build_level(data: Dictionary) -> void:
 			button_doors.append(door)
 			button.set_meta("doors", button_doors)
 			button.set_meta("door", door)
+	_apply_plate_configs(data.get("plate_types", []))
+	_apply_button_configs(data.get("button_types", []))
+	_add_portals(data.get("portals", []))
 	
 	if has_stages():
 		activate_stage(0)
 
 func _clear() -> void:
 	for c in get_children(): c.queue_free()
-	walls.clear(); doors.clear(); plates.clear(); buttons.clear(); blocks.clear()
+	walls.clear(); doors.clear(); plates.clear(); buttons.clear(); blocks.clear(); portals.clear()
 	enemies.clear(); doors_by_cell.clear(); plates_by_cell.clear(); buttons_by_cell.clear()
 	_tiles.clear(); _stage_data.clear(); _locked_door_cells.clear()
 	_grid_w = 0; _grid_h = 0; _grid_hw = 0.0; _grid_hh = 0.0; _active_stage = 0
 	_last_interaction_message = ""
+	_plate_check_targets.clear()
+	_portal_cooldown = 0.0
+	_timeline_enabled = false
+	_current_timeline = "present"
+	_causal_links.clear()
+	_causal_state.clear()
+	_causal_labels.clear()
+	_latched_stage_doors.clear()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_flush_pending_door_closes()
+	_update_portals(delta)
+	_update_causal_label_visibility()
 
 func _add_level_floor_collision(w: int, h: int) -> void:
 	var floor_body = StaticBody3D.new()
@@ -278,10 +303,139 @@ func _add_plate(pos: Vector3) -> Area3D:
 	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.84, 0)
 	mat.emission_enabled = true; mat.emission = Color(1, 0.84, 0); mat.emission_energy_multiplier = 0.3
 	m.mesh.material = mat; a.add_child(m)
-	a.position = pos; a.set_meta("count", 0); a.set_meta("door", null); a.set_meta("doors", []); a.set_meta("pressed", false); a.set_meta("latched", false)
+	a.position = pos; a.set_meta("count", 0); a.set_meta("door", null); a.set_meta("doors", []); a.set_meta("pressed", false); a.set_meta("latched", false); a.set_meta("trigger_type", "any"); a.set_meta("timeline", "any"); a.set_meta("causal_id", "")
 	# NO body_entered/exited signals - use manual position check only
 	add_child(a); plates.append(a)
 	return a
+
+func _apply_plate_configs(configs: Array) -> void:
+	for config in configs:
+		if not (config is Dictionary):
+			continue
+		var cell := _to_cell(config.get("pos", Vector2i.ZERO))
+		var plate = plates_by_cell.get(cell)
+		if not plate:
+			continue
+		var trigger_type := str(config.get("type", "any"))
+		plate.set_meta("trigger_type", trigger_type)
+		plate.set_meta("timeline", str(config.get("timeline", "any")))
+		plate.set_meta("causal_id", str(config.get("id", "")))
+		_apply_plate_color(plate, trigger_type)
+		_add_causal_label(plate, _label_for_causal_id(str(config.get("id", ""))), str(config.get("timeline", "any")))
+
+func _apply_button_configs(configs: Array) -> void:
+	for config in configs:
+		if not (config is Dictionary):
+			continue
+		var cell := _to_cell(config.get("pos", Vector2i.ZERO))
+		var button = buttons_by_cell.get(cell)
+		if not button:
+			continue
+		button.set_meta("timeline", str(config.get("timeline", "any")))
+		button.set_meta("causal_id", str(config.get("id", "")))
+		_apply_button_color(button, str(config.get("timeline", "any")))
+		_add_causal_label(button, _label_for_causal_id(str(config.get("id", ""))), str(config.get("timeline", "any")))
+
+func _label_for_causal_id(causal_id: String) -> String:
+	match causal_id:
+		"past_relay":
+			return "过去继电器"
+		"past_bell":
+			return "过去诱导钟"
+		"memory_plate":
+			return "过去记忆板"
+		"reality_plate":
+			return "现在现实板"
+		_:
+			return ""
+
+func _add_causal_label(parent: Node3D, text: String, timeline: String) -> void:
+	if text.is_empty() or not is_instance_valid(parent):
+		return
+	var old_label := parent.get_node_or_null("CausalLabel")
+	if old_label:
+		old_label.queue_free()
+	var label := Label3D.new()
+	label.name = "CausalLabel"
+	label.text = text
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = false
+	label.fixed_size = false
+	label.pixel_size = 0.004
+	label.font_size = 36
+	label.outline_size = 6
+	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+	label.position = Vector3(0.0, 1.05, 0.0)
+	label.modulate = Color(1.0, 0.72, 0.24) if timeline == "past" else Color(0.35, 1.0, 0.75)
+	label.visible = false
+	label.set_meta("timeline", timeline)
+	parent.add_child(label)
+	_causal_labels.append(label)
+
+func _update_causal_label_visibility() -> void:
+	if _causal_labels.is_empty() or not is_inside_tree():
+		return
+	var player_node = get_tree().get_first_node_in_group("player") as Node3D
+	if player_node == null or not is_instance_valid(player_node):
+		for raw_label in _causal_labels:
+			if is_instance_valid(raw_label):
+				(raw_label as Label3D).visible = false
+		return
+	var player_pos: Vector3 = player_node.global_position
+	for raw_label in _causal_labels:
+		if not is_instance_valid(raw_label):
+			continue
+		var label := raw_label as Label3D
+		var label_timeline := str(label.get_meta("timeline", "any"))
+		var distance: float = label.global_position.distance_to(player_pos)
+		var same_timeline: bool = _target_matches_timeline(label_timeline, _current_timeline)
+		label.visible = distance <= TILE_SIZE * (5.0 if same_timeline else 2.0)
+
+func _apply_plate_color(plate: Area3D, trigger_type: String) -> void:
+	if not is_instance_valid(plate):
+		return
+	var color := _plate_color_for_type(trigger_type)
+	var mesh: MeshInstance3D = null
+	if plate.get_child_count() > 1:
+		mesh = plate.get_child(1) as MeshInstance3D
+	if mesh and mesh.mesh:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 0.35
+		mesh.mesh.material = mat
+
+func _plate_color_for_type(trigger_type: String) -> Color:
+	match trigger_type:
+		"clone":
+			return Color(0.0, 0.95, 1.0)
+		"block", "box":
+			return Color(0.42, 0.52, 1.0)
+		"player":
+			return Color(0.35, 1.0, 0.35)
+		_:
+			return Color(1.0, 0.84, 0.0)
+
+func _apply_button_color(button: StaticBody3D, timeline: String) -> void:
+	if not is_instance_valid(button):
+		return
+	var color := Color(1, 0.27, 0.27)
+	match timeline:
+		"past":
+			color = Color(1.0, 0.58, 0.16)
+		"present":
+			color = Color(0.25, 0.92, 1.0)
+	var mesh: MeshInstance3D = null
+	if button.get_child_count() > 1:
+		mesh = button.get_child(1) as MeshInstance3D
+	if mesh and mesh.mesh:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 0.35
+		mesh.mesh.material = mat
 
 func _plate_change(plate: Area3D, delta: int) -> void:
 	var c: int = plate.get_meta("count") + delta; c = max(0, c); plate.set_meta("count", c)
@@ -414,7 +568,7 @@ func _add_button(pos: Vector3) -> StaticBody3D:
 	var mat = StandardMaterial3D.new(); mat.albedo_color = Color(1, 0.27, 0.27)
 	mat.emission_enabled = true; mat.emission = Color(1, 0.27, 0.27); mat.emission_energy_multiplier = 0.3
 	m.mesh.material = mat; b.add_child(m)
-	b.position = pos; b.set_meta("pressed", false); b.set_meta("door", null); b.set_meta("doors", []); add_child(b); buttons.append(b)
+	b.position = pos; b.set_meta("pressed", false); b.set_meta("door", null); b.set_meta("doors", []); b.set_meta("timeline", "any"); b.set_meta("causal_id", ""); add_child(b); buttons.append(b)
 	return b
 
 func _add_enemy(pos: Vector3) -> void:
@@ -440,7 +594,83 @@ func _add_exit(pos: Vector3) -> void:
 	mat.emission_enabled = true; mat.emission = Color(1, 0.84, 0); mat.emission_energy_multiplier = 0.8
 	r.mesh.material = mat; r.position = pos; add_child(r)
 
-func interact_with_button(btn: StaticBody3D) -> bool:
+func _add_portals(configs: Array) -> void:
+	for config in configs:
+		if not (config is Dictionary):
+			continue
+		var from_cell := _to_cell(config.get("from", Vector2i.ZERO))
+		var to_cell := _to_cell(config.get("to", Vector2i.ZERO))
+		if not _is_walkable_cell(from_cell) or not _is_walkable_cell(to_cell):
+			continue
+		var portal := Node3D.new()
+		portal.name = str(config.get("name", "Portal"))
+		var from_world := cell_to_world(from_cell)
+		var to_world := cell_to_world(to_cell)
+		portal.position = Vector3(from_world.x, 0.08, from_world.z)
+		portal.set_meta("from_cell", from_cell)
+		portal.set_meta("to_cell", to_cell)
+		portal.set_meta("target_pos", Vector3(to_world.x, 1.6, to_world.z))
+		var ring := MeshInstance3D.new()
+		ring.mesh = TorusMesh.new()
+		ring.mesh.inner_radius = 0.48
+		ring.mesh.outer_radius = 0.62
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.58, 0.25, 1.0, 0.78)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.emission_enabled = true
+		mat.emission = Color(0.58, 0.25, 1.0)
+		mat.emission_energy_multiplier = 1.1
+		ring.mesh.material = mat
+		ring.rotation.x = PI / 2.0
+		ring.position.y = 0.02
+		portal.add_child(ring)
+		var core := MeshInstance3D.new()
+		core.mesh = CylinderMesh.new()
+		core.mesh.top_radius = 0.42
+		core.mesh.bottom_radius = 0.42
+		core.mesh.height = 0.05
+		core.mesh.material = mat
+		core.position.y = 0.03
+		portal.add_child(core)
+		add_child(portal)
+		portals.append(portal)
+
+func _update_portals(delta: float) -> void:
+	if _portal_cooldown > 0.0:
+		_portal_cooldown -= delta
+		return
+	if portals.is_empty() or not is_inside_tree():
+		return
+	for node in get_tree().get_nodes_in_group("player"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		if teleport_player_if_on_portal(node as Node3D):
+			return
+
+func teleport_player_if_on_portal(player_node: Node3D) -> bool:
+	if player_node == null or not is_instance_valid(player_node) or portals.is_empty():
+		return false
+	for portal in portals:
+		if not is_instance_valid(portal):
+			continue
+		var portal_node := portal as Node3D
+		if portal_node == null:
+			continue
+		var portal_pos: Vector3 = portal_node.position
+		var portal_flat := Vector2(portal_pos.x, portal_pos.z)
+		var player_flat := Vector2(player_node.position.x, player_node.position.z)
+		if player_flat.distance_to(portal_flat) <= TILE_SIZE * 0.45:
+			player_node.position = portal_node.get_meta("target_pos") as Vector3
+			if player_node is CharacterBody3D:
+				(player_node as CharacterBody3D).velocity = Vector3.ZERO
+			_portal_cooldown = 0.75
+			return true
+	return false
+
+func interact_with_button(btn: StaticBody3D, actor_timeline: String = "present") -> bool:
+	if not _target_matches_timeline(str(btn.get_meta("timeline", "any")), actor_timeline):
+		_last_interaction_message = "这个机关属于另一条时间线"
+		return false
 	if btn.get_meta("pressed"):
 		_last_interaction_message = "按钮已经启动"
 		return false
@@ -452,6 +682,24 @@ func interact_with_button(btn: StaticBody3D) -> bool:
 		if linked_door:
 			set_door_open(linked_door, true)
 	_apply_button_close_actions(btn)
+	_apply_guard_after_button(btn)
+	if btn.has_meta("cell"):
+		_apply_causal_links("button", btn.get_meta("cell"), actor_timeline)
+	return true
+
+func can_enemy_notice_player(enemy_pos: Vector3, _player_pos: Vector3) -> bool:
+	if not has_stages():
+		return true
+	var stage_idx := get_stage_for_position(enemy_pos)
+	if stage_idx < 0 or stage_idx >= _stage_data.size():
+		return true
+	var stage: Dictionary = _stage_data[stage_idx]
+	if not bool(stage.get("guard_after_button", false)):
+		return true
+	for raw_cell in stage.get("buttons", []):
+		var button = buttons_by_cell.get(_to_cell(raw_cell))
+		if button and bool(button.get_meta("pressed", false)):
+			return false
 	return true
 
 func get_last_interaction_message() -> String:
@@ -476,6 +724,36 @@ func _apply_button_close_actions(btn: StaticBody3D) -> void:
 			close_cells.append(cell)
 		set_doors_at_cells(close_cells, false)
 		_last_interaction_message = str(action.get("message", _last_interaction_message))
+
+func _apply_guard_after_button(btn: StaticBody3D) -> void:
+	if not has_stages() or _active_stage < 0 or _active_stage >= _stage_data.size():
+		return
+	if not btn.has_meta("cell"):
+		return
+	var stage: Dictionary = _stage_data[_active_stage]
+	if not bool(stage.get("guard_after_button", false)):
+		return
+	var button_cell: Vector2i = btn.get_meta("cell")
+	var matches_stage_button := false
+	for raw_cell in stage.get("buttons", []):
+		if _to_cell(raw_cell) == button_cell:
+			matches_stage_button = true
+			break
+	if not matches_stage_button:
+		return
+	var guard_points: Array = stage.get("guard_patrol_points", [])
+	if guard_points.is_empty():
+		return
+	var guard_cell := _to_cell(guard_points[0])
+	if not _is_walkable_cell(guard_cell):
+		return
+	var guard_pos := cell_to_world(guard_cell)
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.global_position = guard_pos
+			enemy.velocity = Vector3.ZERO
+			if enemy.has_method("reset_chase"):
+				enemy.reset_chase()
 
 func push_block(block: RigidBody3D, dir: Vector3) -> bool:
 	if not is_instance_valid(block) or block.get_meta("moving", false):
@@ -559,6 +837,9 @@ func update_stage_doors(stage_idx: int, used_skills: Dictionary) -> void:
 	if stage_idx < 0 or stage_idx >= _stage_data.size(): return
 	var stage = _stage_data[stage_idx]
 	var ready = is_stage_ready(stage_idx, used_skills)
+	if ready and bool(stage.get("latch_when_ready", false)):
+		_latched_stage_doors[stage_idx] = true
+		ready = true
 	var update_cells: Array = []
 	for raw_cell in stage.get("exit_doors", []):
 		var cell = _to_cell(raw_cell)
@@ -569,6 +850,8 @@ func update_stage_doors(stage_idx: int, used_skills: Dictionary) -> void:
 func is_stage_ready(stage_idx: int, used_skills: Dictionary) -> bool:
 	if not has_stages(): return true
 	if stage_idx < 0 or stage_idx >= _stage_data.size(): return false
+	if _is_stage_latched(stage_idx):
+		return true
 	var stage = _stage_data[stage_idx]
 	for raw_cell in stage.get("plates", []):
 		var plate = plates_by_cell.get(_to_cell(raw_cell))
@@ -591,6 +874,9 @@ func is_stage_ready(stage_idx: int, used_skills: Dictionary) -> bool:
 				if not used_skills.get(str(skill), false):
 					return false
 	return true
+
+func _is_stage_latched(stage_idx: int) -> bool:
+	return bool(_latched_stage_doors.get(stage_idx, false))
 
 func get_stage_for_position(pos: Vector3) -> int:
 	if not has_stages(): return 0
@@ -651,6 +937,21 @@ func sanitize_rewind_target(current_pos: Vector3, target_pos: Vector3) -> Vector
 	if not _is_walkable_cell(target_cell):
 		return current_pos
 	return target_pos
+
+func get_route_waypoint(raw_pos: Vector3, stage_idx: int) -> Dictionary:
+	var raw_cell := world_to_cell(raw_pos)
+	var cell := raw_cell if _is_walkable_cell(raw_cell) else _nearest_walkable_cell(raw_cell)
+	if cell.x < 0:
+		return {"ok": false, "pos": Vector3.ZERO}
+	if has_stages():
+		var target_stage := clampi(stage_idx, 0, _stage_data.size() - 1)
+		if target_stage != _active_stage:
+			target_stage = _active_stage
+		if target_stage < 0 or target_stage >= _stage_data.size():
+			return {"ok": false, "pos": Vector3.ZERO}
+		if not _stage_contains_cell(_stage_data[target_stage], cell):
+			return {"ok": false, "pos": Vector3.ZERO}
+	return {"ok": true, "pos": cell_to_world(cell)}
 
 func world_to_cell(pos: Vector3) -> Vector2i:
 	var row = int(floor((pos.z + _grid_hh) / TILE_SIZE))
@@ -732,6 +1033,9 @@ func get_patrol_point_world(from_pos: Vector3) -> Vector3:
 		stage = _stage_data[stage_idx]
 		min_col = int(stage.get("min_col", 0))
 		max_col = int(stage.get("max_col", _grid_w - 1))
+	var fixed_patrol_point := _get_stage_fixed_patrol_point(stage, from_cell)
+	if fixed_patrol_point.x >= 0:
+		return cell_to_world(fixed_patrol_point)
 	min_col = clampi(min_col, 0, last_col)
 	max_col = clampi(max_col, min_col, last_col)
 	for _attempt in range(48):
@@ -745,6 +1049,32 @@ func get_patrol_point_world(from_pos: Vector3) -> Vector3:
 				return cell_to_world(candidate)
 	var fallback := _nearest_walkable_cell(from_cell)
 	return cell_to_world(fallback) if fallback.x >= 0 else from_pos
+
+func _get_stage_fixed_patrol_point(stage: Dictionary, from_cell: Vector2i) -> Vector2i:
+	if stage.is_empty():
+		return Vector2i(-1, -1)
+	var points: Array = []
+	if bool(stage.get("guard_after_button", false)):
+		for raw_cell in stage.get("buttons", []):
+			var button = buttons_by_cell.get(_to_cell(raw_cell))
+			if button and bool(button.get_meta("pressed", false)):
+				points = stage.get("guard_patrol_points", [])
+				break
+	if points.is_empty():
+		points = stage.get("patrol_points", [])
+	if points.is_empty():
+		return Vector2i(-1, -1)
+	var best := Vector2i(-1, -1)
+	var best_dist := -1
+	for raw_point in points:
+		var point := _to_cell(raw_point)
+		if not _is_walkable_cell(point) or not _stage_contains_cell(stage, point):
+			continue
+		var dist := _cell_patrol_distance(from_cell, point)
+		if dist > best_dist:
+			best_dist = dist
+			best = point
+	return best
 
 func _stage_contains_cell(stage: Dictionary, cell: Vector2i) -> bool:
 	var bounds: Array = stage.get("bounds", [])
@@ -816,26 +1146,40 @@ func _to_cell(raw_cell: Variant) -> Vector2i:
 func _cell_key(cell: Vector2i) -> String:
 	return str(cell.x) + "," + str(cell.y)
 
-var _plate_check_positions: Array = []
 func set_plate_check_positions(positions: Array) -> void:
-	_plate_check_positions = positions.duplicate()
+	var targets: Array = []
+	for position in positions:
+		targets.append({"pos": position, "type": "player"})
+	set_plate_check_targets(targets)
+
+func set_plate_check_targets(targets: Array) -> void:
+	_plate_check_targets = targets.duplicate()
 	for block in blocks:
 		if is_instance_valid(block):
-			_plate_check_positions.append(block.position)
+			_plate_check_targets.append({"pos": block.position, "type": "block"})
 	if is_inside_tree():
 		var tree := get_tree()
-		for group_name in ["pressure_actor", "stone"]:
+		for group_name in ["stone"]:
 			for node in tree.get_nodes_in_group(group_name):
 				if node is Node3D and is_instance_valid(node):
-					_plate_check_positions.append((node as Node3D).global_position)
+					_plate_check_targets.append({"pos": (node as Node3D).global_position, "type": "stone"})
 	for plate in plates:
 		var was = plate.get_meta("pressed")
 		var now = false
-		for p in _plate_check_positions:
+		for target in _plate_check_targets:
+			if not (target is Dictionary):
+				continue
+			var p: Vector3 = target.get("pos", Vector3.ZERO)
+			if not _target_matches_plate(str(plate.get_meta("trigger_type", "any")), str(target.get("type", "any"))):
+				continue
+			if not _target_matches_timeline(str(plate.get_meta("timeline", "any")), str(target.get("timeline", "present"))):
+				continue
 			if Vector2(p.x, p.z).distance_to(Vector2(plate.position.x, plate.position.z)) < TILE_SIZE * 0.4:
 				now = true; break
 		if now != was:
 			plate.set_meta("pressed", now)
+			if now:
+				_apply_causal_links("plate", world_to_cell(plate.position), str(plate.get_meta("timeline", "any")))
 			var linked_nodes: Array = []
 			var door = plate.get_meta("door") if plate.has_meta("door") else null
 			if door:
@@ -845,9 +1189,143 @@ func set_plate_check_positions(positions: Array) -> void:
 					linked_nodes.append(linked_door)
 			_set_door_nodes_open(linked_nodes, now)
 
-func get_nearest_interactable(player_pos: Vector3) -> Variant:
+func _target_matches_plate(trigger_type: String, target_type: String) -> bool:
+	match trigger_type:
+		"clone":
+			return target_type == "clone"
+		"block", "box":
+			return target_type == "block" or target_type == "box" or target_type == "stone"
+		"player":
+			return target_type == "player"
+		_:
+			return true
+
+func _target_matches_timeline(interactive_timeline: String, actor_timeline: String) -> bool:
+	if not _timeline_enabled:
+		return true
+	return interactive_timeline == "any" or actor_timeline == "any" or interactive_timeline == actor_timeline
+
+func is_timeline_enabled() -> bool:
+	return _timeline_enabled
+
+func set_current_timeline(timeline: String) -> void:
+	_current_timeline = "past" if timeline == "past" else "present"
+
+func get_current_timeline() -> String:
+	return _current_timeline
+
+func get_stage_patrol_points(stage_idx: int = 0) -> Array:
+	if stage_idx < 0 or stage_idx >= _stage_data.size():
+		return []
+	return _stage_data[stage_idx].get("patrol_points", [])
+
+func get_causal_status_text() -> String:
+	if _causal_links.is_empty():
+		return ""
+	if _has_causal_link_id("relay_bridge") and _has_causal_link_id("bell_patrol"):
+		if _is_stage_latched(0):
+			return "因果闭合：最终门已锁定开启，直接前往出口"
+		var relay_done := _is_causal_link_done("relay_bridge")
+		var bell_done := _is_causal_link_done("bell_patrol")
+		var memory_pressed := _is_plate_pressed_by_id("memory_plate")
+		var reality_pressed := _is_plate_pressed_by_id("reality_plate")
+		if not relay_done:
+			return "步骤1/3：Tab到过去，按Q录一段动作去启动“过去继电器”"
+		if not bell_done:
+			return "步骤2/3：在过去启动“过去诱导钟”，改写现在鬼魂路线"
+		if not memory_pressed and not reality_pressed:
+			return "步骤3/3：让过去克隆停在记忆板，再Tab回现在踩现实板"
+		if memory_pressed and not reality_pressed:
+			return "步骤3/3：记忆板已保持，Tab回现在站到现实板"
+		if reality_pressed and not memory_pressed:
+			return "步骤3/3：现实板已踩住，还缺过去克隆停在记忆板"
+		return "因果闭合：最终门已解锁，前往出口"
+	var done := 0
+	var total := 0
+	for i in range(_causal_links.size()):
+		var link = _causal_links[i]
+		if not (link is Dictionary):
+			continue
+		total += 1
+		if bool(_causal_state.get(_causal_link_key(i, link), false)):
+			done += 1
+	return "因果节点 " + str(done) + "/" + str(total) if total > 0 else ""
+
+func _has_causal_link_id(link_id: String) -> bool:
+	for raw_link in _causal_links:
+		if raw_link is Dictionary and str(raw_link.get("id", "")) == link_id:
+			return true
+	return false
+
+func _is_causal_link_done(link_id: String) -> bool:
+	for i in range(_causal_links.size()):
+		var raw_link = _causal_links[i]
+		if not (raw_link is Dictionary):
+			continue
+		var link: Dictionary = raw_link
+		if str(link.get("id", "")) == link_id:
+			return bool(_causal_state.get(_causal_link_key(i, link), false))
+	return false
+
+func _is_plate_pressed_by_id(plate_id: String) -> bool:
+	for plate in plates:
+		if is_instance_valid(plate) and str(plate.get_meta("causal_id", "")) == plate_id:
+			return bool(plate.get_meta("pressed", false))
+	return false
+
+func _apply_causal_links(trigger_type: String, trigger_cell: Vector2i, trigger_timeline: String) -> void:
+	for i in range(_causal_links.size()):
+		var raw_link = _causal_links[i]
+		if not (raw_link is Dictionary):
+			continue
+		var link: Dictionary = raw_link
+		if str(link.get("trigger", "")) != trigger_type:
+			continue
+		if _to_cell(link.get("pos", Vector2i.ZERO)) != trigger_cell:
+			continue
+		if str(link.get("timeline", "any")) != "any" and str(link.get("timeline", "any")) != trigger_timeline:
+			continue
+		var key := _causal_link_key(i, link)
+		if bool(link.get("once", true)) and bool(_causal_state.get(key, false)):
+			continue
+		_causal_state[key] = true
+		for action in link.get("actions", []):
+			if action is Dictionary:
+				_apply_causal_action(action)
+		_last_interaction_message = str(link.get("message", _last_interaction_message))
+
+func _causal_link_key(index: int, link: Dictionary) -> String:
+	return str(link.get("id", "link_" + str(index)))
+
+func _apply_causal_action(action: Dictionary) -> void:
+	match str(action.get("type", "")):
+		"open_doors":
+			set_doors_at_cells(action.get("doors", []), true)
+		"close_doors":
+			set_doors_at_cells(action.get("doors", []), false)
+		"set_patrol_points":
+			var stage_idx := int(action.get("stage", _active_stage))
+			if stage_idx >= 0 and stage_idx < _stage_data.size():
+				var stage: Dictionary = _stage_data[stage_idx]
+				stage["patrol_points"] = action.get("points", [])
+				_stage_data[stage_idx] = stage
+				if action.has("move_enemy_to"):
+					var target := cell_to_world(_to_cell(action["move_enemy_to"]))
+					for enemy in enemies:
+						if is_instance_valid(enemy):
+							if enemy.is_inside_tree():
+								enemy.global_position = target
+							else:
+								enemy.position = target
+							enemy.velocity = Vector3.ZERO
+							if enemy.has_method("reset_chase"):
+								enemy.reset_chase()
+
+func get_nearest_interactable(player_pos: Vector3, actor_timeline: String = "present", include_wrong_timeline: bool = false) -> Variant:
 	var best = null; var md = 2.5
 	for btn in buttons:
+		if not include_wrong_timeline and not _target_matches_timeline(str(btn.get_meta("timeline", "any")), actor_timeline):
+			continue
 		var d = player_pos.distance_to(btn.position); if d < md: md = d; best = {"type": "button", "node": btn}
 	for blk in blocks:
 		var d = player_pos.distance_to(blk.position); if d < md: md = d; best = {"type": "block", "node": blk}

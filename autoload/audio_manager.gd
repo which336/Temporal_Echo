@@ -18,6 +18,8 @@ const SFX_PATHS = {
 var music_playing = false
 var _music_player: AudioStreamPlayer
 var _sfx_streams: Dictionary = {}
+var _active_sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_paused := false
 
 func _ready() -> void:
 	_music_player = AudioStreamPlayer.new()
@@ -46,6 +48,31 @@ func resume_music() -> void:
 	if is_instance_valid(_music_player):
 		_music_player.stream_paused = false
 
+func pause_sfx() -> void:
+	_sfx_paused = true
+	_set_sfx_paused(true)
+
+func resume_sfx() -> void:
+	_sfx_paused = false
+	_set_sfx_paused(false)
+
+func stop_sfx() -> void:
+	_sfx_paused = false
+	for player in _active_sfx_players:
+		if is_instance_valid(player):
+			player.stream_paused = false
+			player.stop()
+			player.queue_free()
+	_active_sfx_players.clear()
+
+func pause_game_audio() -> void:
+	pause_music()
+	pause_sfx()
+
+func resume_game_audio() -> void:
+	resume_music()
+	resume_sfx()
+
 func play_jump() -> void:
 	_play_sfx("land", -16.0)
 
@@ -58,7 +85,7 @@ func play_clone_spawn() -> void:
 func play_timeline_switch() -> void:
 	_play_sfx("rewind", -11.0)
 
-func play_time_slow() -> void:
+func play_freeze() -> void:
 	_play_sfx("freeze", -14.0)
 
 func play_interact() -> void:
@@ -117,11 +144,23 @@ func _play_sfx(key: String, volume_db: float = -10.0) -> void:
 	player.stream = stream
 	player.volume_db = volume_db
 	add_child(player)
+	_active_sfx_players.append(player)
 	player.finished.connect(func():
+		_active_sfx_players.erase(player)
 		if is_instance_valid(player):
 			player.queue_free()
 	)
 	player.play()
+	if _sfx_paused:
+		player.stream_paused = true
+
+func _set_sfx_paused(paused: bool) -> void:
+	for i in range(_active_sfx_players.size() - 1, -1, -1):
+		var player := _active_sfx_players[i]
+		if is_instance_valid(player):
+			player.stream_paused = paused
+		else:
+			_active_sfx_players.remove_at(i)
 
 func _set_stream_loop(stream: AudioStream, enabled: bool) -> void:
 	for prop in stream.get_property_list():

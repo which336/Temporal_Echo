@@ -14,7 +14,7 @@ func update_timeline_cooldown(_p: float) -> void:
 	pass
 
 func update_clone_count(count: int) -> void:
-	if clone_count_label: clone_count_label.text = "克隆: " + str(count) + "/3"
+	if clone_count_label: clone_count_label.text = "克隆: " + str(count) + "/4"
 
 func update_record_time(record_time: float, is_recording: bool) -> void:
 	if not record_time_label: return

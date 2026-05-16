@@ -16,6 +16,7 @@ const CHASE_MEMORY_TIME = 20.0
 const SEARCH_DURATION = 6.0
 const SEARCH_RADIUS = 8.0
 const SEARCH_REACH_RANGE = 0.85
+const DECOY_CHASE_TIME = 4.5
 
 var state = State.PATROL
 var health = 100
@@ -34,6 +35,8 @@ var _search_timer = 0.0
 var _last_seen_pos = Vector3.ZERO
 var _search_target = Vector3.ZERO
 var _has_search_target = false
+var _decoy_ref: Node3D = null
+var _decoy_timer = 0.0
 
 func _ready() -> void:
 	_create_model()
@@ -277,7 +280,10 @@ func _physics_process(delta: float) -> void:
 	_sight_timer -= delta
 	if _sight_timer <= 0.0:
 		_sight_timer = SIGHT_CHECK_INTERVAL
-		if _can_see_player():
+		var visible_decoy := _get_visible_decoy()
+		if visible_decoy:
+			_start_decoy_chase(visible_decoy)
+		elif _can_see_player():
 			_start_chase()
 
 	if state == State.CHASE:
@@ -298,10 +304,6 @@ func _resolve_refs() -> void:
 func _get_speed_mult() -> float:
 	if main_game and main_game.has_method("is_time_frozen") and main_game.call("is_time_frozen"):
 		return 0.0
-	if main_game and main_game.has_method("is_past_timeline") and main_game.call("is_past_timeline"):
-		return 0.0
-	if main_game and main_game.has_method("is_time_slowed") and main_game.call("is_time_slowed"):
-		return 0.2
 	return 1.0
 
 func _get_level_builder() -> Node:
@@ -352,6 +354,9 @@ func _move_in_direction(dir: Vector3, speed: float) -> void:
 		if collider and collider.is_in_group("player"):
 			_capture_player()
 			return
+		if collider and collider.is_in_group("time_clone"):
+			_forget_decoy(collider as Node3D)
+			return
 	rotation.y = atan2(dir.x, dir.z)
 
 func _should_capture_player() -> bool:
@@ -364,6 +369,10 @@ func _should_capture_player() -> bool:
 func _can_see_player() -> bool:
 	if not is_instance_valid(player_ref):
 		return false
+	var level_builder = _get_level_builder()
+	if level_builder and level_builder.has_method("can_enemy_notice_player"):
+		if not bool(level_builder.call("can_enemy_notice_player", global_position, player_ref.global_position)):
+			return false
 	var from: Vector3 = global_position + Vector3.UP * 1.25
 	var to: Vector3 = player_ref.global_position + Vector3.UP * 0.8
 	if from.distance_to(to) > SIGHT_RANGE:
@@ -379,7 +388,41 @@ func _can_see_player() -> bool:
 	var collider = hit.get("collider")
 	return collider == player_ref or (collider and collider.is_in_group("player"))
 
+func _get_visible_decoy() -> Node3D:
+	if not is_inside_tree():
+		return null
+	var level_builder = _get_level_builder()
+	for node in get_tree().get_nodes_in_group("time_clone"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		if not bool(node.get_meta("decoy_enabled", true)):
+			continue
+		if level_builder and level_builder.has_method("can_enemy_notice_player"):
+			if not bool(level_builder.call("can_enemy_notice_player", global_position, (node as Node3D).global_position)):
+				continue
+		if _can_see_node(node as Node3D):
+			return node as Node3D
+	return null
+
+func _can_see_node(target_node: Node3D) -> bool:
+	var from: Vector3 = global_position + Vector3.UP * 1.25
+	var to: Vector3 = target_node.global_position + Vector3.UP * 0.8
+	if from.distance_to(to) > SIGHT_RANGE:
+		return false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	var hit: Dictionary = space.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var collider = hit.get("collider")
+	return collider == target_node or (collider and collider.is_in_group("time_clone"))
+
 func _start_chase() -> void:
+	_decoy_ref = null
+	_decoy_timer = 0.0
 	_last_seen_pos = player_ref.global_position if is_instance_valid(player_ref) else global_position
 	state = State.CHASE
 	_chase_timer = CHASE_MEMORY_TIME
@@ -388,7 +431,23 @@ func _start_chase() -> void:
 	_path.clear()
 	_path_index = 0
 
+func _start_decoy_chase(decoy: Node3D) -> void:
+	if not is_instance_valid(decoy):
+		return
+	_decoy_ref = decoy
+	_decoy_timer = DECOY_CHASE_TIME
+	_last_seen_pos = decoy.global_position
+	state = State.CHASE
+	_chase_timer = DECOY_CHASE_TIME
+	_repath_timer = 0.0
+	_has_search_target = false
+	_path.clear()
+	_path_index = 0
+
 func _update_chase(delta: float) -> void:
+	if is_instance_valid(_decoy_ref):
+		_update_decoy_chase(delta)
+		return
 	_chase_timer -= delta
 	if _chase_timer <= 0.0:
 		_start_search()
@@ -405,6 +464,31 @@ func _update_chase(delta: float) -> void:
 			_chase_direct(player_ref.global_position, CHASE_SPEED)
 		else:
 			velocity = Vector3.ZERO
+
+func _update_decoy_chase(delta: float) -> void:
+	_decoy_timer -= delta
+	_chase_timer -= delta
+	if _decoy_timer <= 0.0 or not bool(_decoy_ref.get_meta("decoy_enabled", true)):
+		_forget_decoy(_decoy_ref)
+		return
+	if global_position.distance_to(_decoy_ref.global_position) <= CAPTURE_RANGE:
+		_forget_decoy(_decoy_ref)
+		return
+	_last_seen_pos = _decoy_ref.global_position
+	_repath_timer -= delta
+	if _repath_timer <= 0.0:
+		_repath_timer = REPATH_INTERVAL
+		_refresh_path_to(_decoy_ref.global_position)
+	if not _follow_path(CHASE_SPEED):
+		_chase_direct(_decoy_ref.global_position, CHASE_SPEED)
+
+func _forget_decoy(decoy: Node3D) -> void:
+	if is_instance_valid(decoy):
+		decoy.set_meta("decoy_enabled", false)
+	_last_seen_pos = decoy.global_position if is_instance_valid(decoy) else global_position
+	_decoy_ref = null
+	_decoy_timer = 0.0
+	_start_search()
 
 func _start_search() -> void:
 	state = State.SEARCH
@@ -486,6 +570,8 @@ func reset_chase() -> void:
 	_sight_timer = 0.0
 	_chase_timer = 0.0
 	_search_timer = 0.0
+	_decoy_ref = null
+	_decoy_timer = 0.0
 	_has_search_target = false
 	_has_patrol_target = false
 	attack_cooldown = 0.35
@@ -493,6 +579,8 @@ func reset_chase() -> void:
 func get_state_name() -> String:
 	match state:
 		State.CHASE:
+			if is_instance_valid(_decoy_ref):
+				return "追克隆"
 			return "追击"
 		State.SEARCH:
 			return "搜索"

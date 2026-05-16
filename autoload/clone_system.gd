@@ -5,7 +5,7 @@ signal clone_spawned(clone)
 signal recording_started()
 signal recording_stopped()
 
-const MAX_CLONES = 3
+const MAX_CLONES = 4
 const MAX_RECORD_TIME = 10.0
 
 var is_recording = false
